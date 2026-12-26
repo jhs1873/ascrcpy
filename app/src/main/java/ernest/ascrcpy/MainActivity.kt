@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
   private lateinit var errorView: TextView
   private lateinit var addressInput: EditText
   private var connected = false
+  private var localPort: Int = 0
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -65,8 +66,13 @@ class MainActivity : ComponentActivity() {
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         if (connected && webView.visibility == View.VISIBLE) {
+          val url = webView.url.orEmpty()
           if (webView.canGoBack()) {
             webView.goBack()
+          } else if (url.contains("/m.html")) {
+            showSetup()
+          } else if (localPort > 0) {
+            webView.loadUrl("http://127.0.0.1:$localPort/m.html")
           } else {
             showSetup()
           }
@@ -236,12 +242,13 @@ class MainActivity : ComponentActivity() {
     loadingView.visibility = View.VISIBLE
     connectJob = lifecycleScope.launch {
       try {
-        val localPort = withContext(Dispatchers.IO) {
+        val port = withContext(Dispatchers.IO) {
           forwarder.start(address, 8000)
         }
         if (!isActive) return@launch
+        localPort = port
         connected = true
-        webView.loadUrl("http://127.0.0.1:$localPort/m.html")
+        webView.loadUrl("http://127.0.0.1:$port/m.html")
         webView.visibility = View.VISIBLE
         loadingView.visibility = View.GONE
       } catch (t: Throwable) {
