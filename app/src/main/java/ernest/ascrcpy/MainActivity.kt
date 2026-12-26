@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
       textSize = 13f
       setTextColor(Color.parseColor("#8B93A7"))
       setPadding(0, dp(20), 0, 0)
-      lineSpacingExtra = dp(4).toFloat()
+      setLineSpacing(dp(4).toFloat(), 1f)
     }
     container.addView(tip)
 
