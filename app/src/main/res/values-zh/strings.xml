@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AScrcpy</string>
+    <string name="app_name">雷电云控</string>
     <string name="app_tagline">Android 设备远程控制</string>
     <string name="preview_controls_title">预览操作</string>
     <string name="preview_controls_description">连接成功后会自动全屏显示预览。长按靠边的遥控器图标，或点击展开后左上角按钮，可切换预览模式。</string>
