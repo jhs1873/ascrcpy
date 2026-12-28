@@ -1,5 +1,6 @@
 package ernest.ascrcpy
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Bundle
@@ -18,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import ernest.ascrcpy.ui.main.TailcatForwarder
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,22 @@ import kotlinx.coroutines.withContext
  * 之后自动通过内嵌 Tailcat 建立隧道，打开 ws-scrcpy 的手机卡片页。
  */
 class MainActivity : ComponentActivity() {
+  private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    if (result.resultCode == RESULT_OK) {
+      val text = result.data?.getStringExtra(QrScanActivity.EXTRA_RESULT).orEmpty().trim()
+      if (text.isNotEmpty()) {
+        addressInput.setText(text)
+        addressInput.setSelection(text.length)
+        errorView.visibility = View.GONE
+      }
+    } else {
+      val msg = result.data?.getStringExtra(QrScanActivity.EXTRA_RESULT).orEmpty()
+      if (msg.isNotEmpty() && msg != "已取消扫码") {
+        errorView.text = msg
+        errorView.visibility = View.VISIBLE
+      }
+    }
+  }
   private lateinit var prefs: SharedPreferences
   private lateinit var forwarder: TailcatForwarder
   private var connectJob: Job? = null
@@ -132,7 +150,7 @@ class MainActivity : ComponentActivity() {
     container.addView(title)
 
     val subtitle = TextView(this).apply {
-      text = "首次使用：粘贴电脑端 tailcat serve 显示的地址，保存后即可直接远程控制。"
+      text = "首次使用：扫描电脑端管理界面的二维码，或粘贴 tailcat serve 地址，保存后即可直接远程控制。"
       textSize = 14f
       setTextColor(Color.parseColor("#8B93A7"))
       setPadding(0, dp(10), 0, dp(18))
@@ -155,8 +173,25 @@ class MainActivity : ComponentActivity() {
       ViewGroup.LayoutParams.WRAP_CONTENT
     ))
 
+    val scanButton = Button(this).apply {
+      text = "扫码填入"
+      textSize = 15f
+      setTextColor(Color.parseColor("#F2F4F8"))
+      setBackgroundColor(Color.parseColor("#232836"))
+      setPadding(dp(16), dp(10), dp(16), dp(10))
+      setOnClickListener {
+        errorView.visibility = View.GONE
+        scanLauncher.launch(Intent(this@MainActivity, QrScanActivity::class.java))
+      }
+    }
+    val scanParams = LinearLayout.LayoutParams(
+      ViewGroup.LayoutParams.MATCH_PARENT,
+      ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = dp(10) }
+    container.addView(scanButton, scanParams)
+
     val connectButton = Button(this).apply {
-      text = "保存并连接"
+      text = "连接"
       textSize = 16f
       setTextColor(Color.WHITE)
       setBackgroundColor(Color.parseColor("#07C160"))
