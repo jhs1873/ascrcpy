@@ -119,7 +119,8 @@ class QrScanActivity : ComponentActivity() {
           if (!holder.surface.isValid) return
           cam.setPreviewDisplay(holder)
           cam.setPreviewCallback { data, _ ->
-            if (data == null || !decoding.compareAndSet(false, true)) return
+            if (data == null) return@setPreviewCallback
+            if (!decoding.compareAndSet(false, true)) return@setPreviewCallback
             val w = size.width
             val h = size.height
             // 预览数据为横向 w x h，按竖屏旋转 90 度后交给 zxing
