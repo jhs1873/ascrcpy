@@ -3,11 +3,13 @@ package ernest.ascrcpy
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -48,6 +50,22 @@ class MainActivity : ComponentActivity() {
         errorView.visibility = View.VISIBLE
       }
     }
+  }
+  private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+  private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val callback = pendingFileCallback
+    pendingFileCallback = null
+    val uris = ArrayList<Uri>()
+    val data = result.data
+    if (result.resultCode == RESULT_OK && data != null) {
+      val clip = data.clipData
+      if (clip != null) {
+        for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+      } else {
+        data.data?.let { uris.add(it) }
+      }
+    }
+    callback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
   }
   private lateinit var prefs: SharedPreferences
   private lateinit var forwarder: TailcatForwarder
@@ -125,7 +143,28 @@ class MainActivity : ComponentActivity() {
         loadWithOverviewMode = true
         useWideViewPort = true
       }
-      webChromeClient = WebChromeClient()
+      webChromeClient = object : WebChromeClient() {
+        override fun onShowFileChooser(
+          view: WebView?,
+          filePathCallback: ValueCallback<Array<Uri>>?,
+          fileChooserParams: WebChromeClient.FileChooserParams?
+        ): Boolean {
+          pendingFileCallback?.onReceiveValue(null)
+          pendingFileCallback = filePathCallback
+          val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+          }
+          return try {
+            fileChooserLauncher.launch(intent)
+            true
+          } catch (e: Exception) {
+            pendingFileCallback = null
+            filePathCallback?.onReceiveValue(null)
+            false
+          }
+        }
+      }
       webViewClient = WebViewClient()
     }
     root.addView(webView, FrameLayout.LayoutParams(
