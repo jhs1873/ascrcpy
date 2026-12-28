@@ -34,6 +34,7 @@ class QrScanActivity : ComponentActivity() {
   private lateinit var surfaceView: SurfaceView
   private lateinit var hintView: TextView
   private var camera: Camera? = null
+  private var cameraCount: Int = android.hardware.Camera.getNumberOfCameras()
   private val handler = Handler(Looper.getMainLooper())
   private val decoding = AtomicBoolean(false)
   private val reader = MultiFormatReader().apply {
@@ -101,7 +102,9 @@ class QrScanActivity : ComponentActivity() {
 
   private fun openCamera() {
     try {
-      val cam = Camera.open() ?: run { finishWithError("相机不可用"); return }
+      @Suppress("USELESS_ELVIS")
+      val cam: Camera = if (cameraCount > 0) Camera.open(0) else Camera.open()
+        ?: run { finishWithError("相机不可用"); return }
       camera = cam
       cam.setDisplayOrientation(90)
       val params = cam.parameters
