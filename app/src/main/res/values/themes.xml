@@ -2,4 +2,8 @@
 <resources>
 
     <style name="Theme.AScrcpy" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.AScrcpy.Scan" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+    </style>
 </resources>
