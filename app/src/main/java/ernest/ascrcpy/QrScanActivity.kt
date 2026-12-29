@@ -35,6 +35,9 @@ class QrScanActivity : ComponentActivity() {
   private lateinit var hintView: TextView
   private var camera: Camera? = null
   private var cameraCount: Int = android.hardware.Camera.getNumberOfCameras()
+  private var surfaceReady = false
+  private var surfaceHolder: SurfaceHolder? = null
+  private var permissionGranted = false
   private val handler = Handler(Looper.getMainLooper())
   private val decoding = AtomicBoolean(false)
   private val reader = MultiFormatReader().apply {
@@ -50,6 +53,7 @@ class QrScanActivity : ComponentActivity() {
     ActivityResultContracts.RequestPermission()
   ) { granted ->
     if (granted) {
+      permissionGranted = true
       openCamera()
     } else {
       finishWithError("未授予相机权限，无法扫码")
@@ -66,6 +70,28 @@ class QrScanActivity : ComponentActivity() {
       ViewGroup.LayoutParams.MATCH_PARENT,
       ViewGroup.LayoutParams.MATCH_PARENT
     ))
+
+    surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+      override fun surfaceCreated(holder: SurfaceHolder) {
+        surfaceHolder = holder
+        surfaceReady = holder.surface.isValid
+        openCamera()
+      }
+
+      override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (holder.surface.isValid) {
+          surfaceHolder = holder
+          surfaceReady = true
+          openCamera()
+        }
+      }
+
+      override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceReady = false
+        surfaceHolder = null
+        releaseCamera()
+      }
+    })
 
     // 四角取景框
     val frame = QrFrameView(this)
@@ -94,6 +120,7 @@ class QrScanActivity : ComponentActivity() {
     })
 
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+      permissionGranted = true
       openCamera()
     } else {
       permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -101,6 +128,8 @@ class QrScanActivity : ComponentActivity() {
   }
 
   private fun openCamera() {
+    if (!permissionGranted || !surfaceReady || camera != null || isFinishing) return
+    val holder = surfaceHolder ?: return
     try {
       @Suppress("USELESS_ELVIS")
       val cam: Camera = if (cameraCount > 0) Camera.open(0) else Camera.open()
@@ -117,26 +146,24 @@ class QrScanActivity : ComponentActivity() {
       }
       cam.parameters = params
 
-      surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-        override fun surfaceCreated(holder: SurfaceHolder) {
-          if (!holder.surface.isValid) return
-          cam.setPreviewDisplay(holder)
-          cam.setPreviewCallback { data, _ ->
-            if (data == null) return@setPreviewCallback
-            if (!decoding.compareAndSet(false, true)) return@setPreviewCallback
-            val w = size.width
-            val h = size.height
-            // 预览数据为横向 w x h，按竖屏旋转 90 度后交给 zxing
-            val rotated = rotate90(data, w, h)
-            decode(rotated, h, w)
-          }
-          cam.startPreview()
-        }
-
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-        override fun surfaceDestroyed(holder: SurfaceHolder) {}
-      })
+      if (!holder.surface.isValid) {
+        releaseCamera()
+        surfaceReady = false
+        return
+      }
+      cam.setPreviewDisplay(holder)
+      cam.setPreviewCallback { data, _ ->
+        if (data == null) return@setPreviewCallback
+        if (!decoding.compareAndSet(false, true)) return@setPreviewCallback
+        val w = size.width
+        val h = size.height
+        // 预览数据为横向 w x h，按竖屏旋转 90 度后交给 zxing
+        val rotated = rotate90(data, w, h)
+        decode(rotated, h, w)
+      }
+      cam.startPreview()
     } catch (t: Throwable) {
+      releaseCamera()
       finishWithError("打开相机失败：" + (t.message ?: t.javaClass.simpleName))
     }
   }
@@ -180,6 +207,11 @@ class QrScanActivity : ComponentActivity() {
     if (isFinishing) return
     setResult(RESULT_CANCELED, android.content.Intent().putExtra(EXTRA_RESULT, message))
     finish()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    openCamera()
   }
 
   override fun onPause() {
