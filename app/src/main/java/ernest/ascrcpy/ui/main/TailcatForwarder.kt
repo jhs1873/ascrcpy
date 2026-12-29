@@ -28,12 +28,12 @@ internal class TailcatForwarder(context: Context) : Closeable {
   suspend fun start(address: String, remotePort: Int): Int = start(address, listOf(remotePort)).getValue(remotePort)
 
   suspend fun start(address: String, remotePorts: List<Int>): Map<Int, Int> {
-    check(!closed) { "Tailcat forwarder is closed" }
-    require(validTailcatAddress(address)) { "Invalid Tailcat address" }
+    check(!closed) { "连接服务已关闭" }
+    require(validTailcatAddress(address)) { "连接地址无效" }
     require(remotePorts.isNotEmpty() && remotePorts.all { it in 1..65535 } &&
       remotePorts.distinct().size == remotePorts.size) { "Invalid remote ports" }
     stop()
-    if (!binary.isFile || !binary.canExecute()) throw IOException("Tailcat is unavailable for this device ABI")
+    if (!binary.isFile || !binary.canExecute()) throw IOException("当前设备不支持连接组件")
     val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
       .digest(address.toByteArray(Charsets.UTF_8)).take(6).joinToString("") { "%02x".format(it) }
     android.util.Log.i("TailcatSession", "request route_fingerprint=$fingerprint remote_ports=${remotePorts.joinToString(",")}")
@@ -42,7 +42,7 @@ internal class TailcatForwarder(context: Context) : Closeable {
       // Assign ownership even when cancellation arrives while ProcessBuilder is starting.
       val child = withContext(Dispatchers.IO + NonCancellable) {
         if (!configDirectory.isDirectory && !configDirectory.mkdirs()) {
-          throw IOException("Unable to create Tailcat configuration directory")
+          throw IOException("无法创建连接配置目录")
         }
         ProcessBuilder(listOf(binary.absolutePath, "forward", address) + remotePorts.map { "0:$it" }).apply {
           configureTailcatEnvironment(environment(), configDirectory.absolutePath)
@@ -51,7 +51,7 @@ internal class TailcatForwarder(context: Context) : Closeable {
             if (closed) {
               child.destroyForcibly()
               child.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-              throw IOException("Tailcat forwarder is closed")
+              throw IOException("连接服务已关闭")
             }
             process = child
           }
@@ -77,13 +77,13 @@ internal class TailcatForwarder(context: Context) : Closeable {
               }
             }
           }
-          if (!ready.isCompleted) ready.completeExceptionally(IOException("Tailcat exited before forwarding started"))
+          if (!ready.isCompleted) ready.completeExceptionally(IOException("连接服务启动失败"))
         } catch (_: IOException) {
-          if (!ready.isCompleted) ready.completeExceptionally(IOException("Tailcat forwarding failed"))
+          if (!ready.isCompleted) ready.completeExceptionally(IOException("连接失败"))
         }
       }
       val mappings = withTimeout(30_000) { ready.await() }
-      if (!child.isAlive) throw IOException("Tailcat stopped unexpectedly")
+      if (!child.isAlive) throw IOException("连接已中断")
       return mappings
     } catch (error: Exception) {
       stop()
