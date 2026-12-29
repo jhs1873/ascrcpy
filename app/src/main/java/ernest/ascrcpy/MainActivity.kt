@@ -4,8 +4,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
-import android.os.Bundle
 import android.text.InputType
+import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,13 +26,14 @@ import androidx.lifecycle.lifecycleScope
 import ernest.ascrcpy.ui.main.TailcatForwarder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 极简网页套壳：输入一次电脑端 `tailcat serve` 地址并保存；
- * 之后自动通过内嵌 Tailcat 建立隧道，打开 ws-scrcpy 的手机卡片页。
+ * 极简网页套壳：输入一次电脑端连接地址并保存；
+ * 之后自动通过内嵌隧道组件建立连接，打开手机卡片页。
  */
 class MainActivity : ComponentActivity() {
   private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
   private lateinit var prefs: SharedPreferences
   private lateinit var forwarder: TailcatForwarder
   private var connectJob: Job? = null
+  private var pendingWebLoadJob: Job? = null
+  private var webLoaded = false
 
   private lateinit var root: FrameLayout
   private lateinit var setupView: View
@@ -123,6 +126,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     connectJob?.cancel()
+    pendingWebLoadJob?.cancel()
     try {
       forwarder.close()
     } catch (_: Throwable) {
@@ -165,7 +169,34 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
-      webViewClient = WebViewClient()
+      webViewClient = object : WebViewClient() {
+        override fun onReceivedError(
+          view: WebView?,
+          request: android.webkit.WebResourceRequest?,
+          error: android.webkit.WebResourceError?
+        ) {
+          if (request?.isForMainFrame == true) {
+            onWebLoadFailed(error?.description?.toString() ?: "无法连接电脑端")
+          }
+        }
+
+        override fun onReceivedHttpError(
+          view: WebView?,
+          request: android.webkit.WebResourceRequest?,
+          errorResponse: android.webkit.WebResourceResponse?
+        ) {
+          if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+            onWebLoadFailed("电脑端返回错误 ${errorResponse?.statusCode}")
+          }
+        }
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+          if (connected) {
+            webLoaded = true
+            pendingWebLoadJob?.cancel()
+          }
+        }
+      }
     }
     root.addView(webView, FrameLayout.LayoutParams(
       ViewGroup.LayoutParams.MATCH_PARENT,
@@ -189,7 +220,7 @@ class MainActivity : ComponentActivity() {
     container.addView(title)
 
     val subtitle = TextView(this).apply {
-      text = "首次使用：扫描电脑端管理界面的二维码，或粘贴 tailcat serve 地址，保存后即可直接远程控制。"
+      text = "首次使用：扫描电脑端管理界面的二维码，或粘贴连接地址，保存后即可直接远程控制。"
       textSize = 14f
       setTextColor(Color.parseColor("#8B93A7"))
       setPadding(0, dp(10), 0, dp(18))
@@ -197,7 +228,7 @@ class MainActivity : ComponentActivity() {
     container.addView(subtitle)
 
     addressInput = EditText(this).apply {
-      hint = "tcp...（Tailcat 地址）"
+      hint = "tcp...（连接地址）"
       textSize = 13f
       setTextColor(Color.parseColor("#F2F4F8"))
       setHintTextColor(Color.parseColor("#6B7280"))
@@ -238,7 +269,7 @@ class MainActivity : ComponentActivity() {
       setOnClickListener {
         val value = addressInput.text.toString().trim()
         if (value.isEmpty()) {
-          errorView.text = "请输入 Tailcat 地址"
+          errorView.text = "请输入连接地址"
           errorView.visibility = View.VISIBLE
           return@setOnClickListener
         }
@@ -261,7 +292,7 @@ class MainActivity : ComponentActivity() {
     container.addView(errorView)
 
     val tip = TextView(this).apply {
-      text = "提示：\n1. 电脑端保持 tailcat serve 运行；\n2. 地址是连接凭证，不要发给别人；\n3. 连接后可点“进入控制”直接操作雷电模拟器。"
+      text = "提示：\n1. 电脑端保持雷电云控运行；\n2. 地址是连接凭证，不要发给别人；\n3. 连接后可点“进入控制”直接操作模拟器。"
       textSize = 13f
       setTextColor(Color.parseColor("#8B93A7"))
       setPadding(0, dp(20), 0, 0)
@@ -288,7 +319,7 @@ class MainActivity : ComponentActivity() {
       visibility = View.GONE
     }
     val text = TextView(this).apply {
-      text = "正在建立 Tailcat 隧道…"
+      text = "正在连接电脑端…"
       textSize = 16f
       setTextColor(Color.parseColor("#F2F4F8"))
     }
@@ -314,6 +345,7 @@ class MainActivity : ComponentActivity() {
     setupView.visibility = View.GONE
     webView.visibility = View.GONE
     loadingView.visibility = View.VISIBLE
+    pendingWebLoadJob?.cancel()
     connectJob = lifecycleScope.launch {
       try {
         val port = withContext(Dispatchers.IO) {
@@ -321,10 +353,21 @@ class MainActivity : ComponentActivity() {
         }
         if (!isActive) return@launch
         localPort = port
+        if (!withContext(Dispatchers.IO) { probeBridge(port) }) {
+          throw IllegalStateException("连接地址已失效，请扫描管理端最新的二维码")
+        }
         connected = true
+        webLoaded = false
         webView.loadUrl("http://127.0.0.1:$port/m.html")
         webView.visibility = View.VISIBLE
         loadingView.visibility = View.GONE
+        pendingWebLoadJob?.cancel()
+        pendingWebLoadJob = lifecycleScope.launch {
+          delay(15_000)
+          if (connected && !webLoaded) {
+            onWebLoadFailed("连接超时，请检查电脑端服务或重新扫码")
+          }
+        }
       } catch (t: Throwable) {
         connected = false
         loadingView.visibility = View.GONE
@@ -333,5 +376,32 @@ class MainActivity : ComponentActivity() {
         errorView.visibility = View.VISIBLE
       }
     }
+  }
+
+  private fun probeBridge(port: Int): Boolean {
+    return try {
+      val conn = java.net.URL("http://127.0.0.1:$port/m.html").openConnection() as java.net.HttpURLConnection
+      conn.connectTimeout = 5000
+      conn.readTimeout = 5000
+      conn.requestMethod = "GET"
+      val code = conn.responseCode
+      conn.disconnect()
+      code in 200..399
+    } catch (_: Throwable) {
+      false
+    }
+  }
+
+  private fun onWebLoadFailed(message: String) {
+    if (!connected) return
+    pendingWebLoadJob?.cancel()
+    connected = false
+    webLoaded = false
+    loadingView.visibility = View.GONE
+    webView.visibility = View.GONE
+    setupView.visibility = View.VISIBLE
+    errorView.text = "连接失败：$message"
+    errorView.visibility = View.VISIBLE
+    forwarder.stop()
   }
 }
