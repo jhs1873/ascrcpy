@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
     }
 
     val title = TextView(this).apply {
-      text = "雷电云控"
+      text = "远控助手"
       textSize = 26f
       setTextColor(Color.parseColor("#F2F4F8"))
       setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -294,7 +294,7 @@ class MainActivity : ComponentActivity() {
     container.addView(errorView)
 
     val tip = TextView(this).apply {
-      text = "提示：\n1. 电脑端保持雷电云控运行；\n2. 地址是连接凭证，不要发给别人；\n3. 连接后可点“进入控制”直接操作模拟器。"
+      text = "提示：\n1. 电脑端保持远控助手运行；\n2. 地址是连接凭证，不要发给别人；\n3. 连接后可点“进入控制”直接操作模拟器。"
       textSize = 13f
       setTextColor(Color.parseColor("#8B93A7"))
       setPadding(0, dp(20), 0, 0)

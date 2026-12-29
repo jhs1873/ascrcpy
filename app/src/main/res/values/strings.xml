@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">雷电云控</string>
+    <string name="app_name">远控助手</string>
     <string name="app_tagline">Android-to-Android remote control</string>
     <string name="preview_controls_title">Preview controls</string>
     <string name="preview_controls_description">A successful connection opens the preview in full screen automatically. Long-press the docked remote icon or use the top-left button on the expanded remote to switch preview mode.</string>
