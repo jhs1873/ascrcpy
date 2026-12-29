@@ -175,8 +175,8 @@ class MainActivity : ComponentActivity() {
           request: android.webkit.WebResourceRequest?,
           error: android.webkit.WebResourceError?
         ) {
-          if (request?.isForMainFrame == true) {
-            onWebLoadFailed(error?.description?.toString() ?: "无法连接电脑端")
+          if (request?.isForMainFrame == true && (error?.errorCode ?: 0) < 0) {
+            onWebLoadFailed("连接地址已失效，请扫描管理端最新的二维码")
           }
         }
 
@@ -353,9 +353,6 @@ class MainActivity : ComponentActivity() {
         }
         if (!isActive) return@launch
         localPort = port
-        if (!withContext(Dispatchers.IO) { probeBridge(port) }) {
-          throw IllegalStateException("连接地址已失效，请扫描管理端最新的二维码")
-        }
         connected = true
         webLoaded = false
         webView.loadUrl("http://127.0.0.1:$port/m.html")
@@ -376,27 +373,6 @@ class MainActivity : ComponentActivity() {
         errorView.visibility = View.VISIBLE
       }
     }
-  }
-
-  private fun probeBridge(port: Int): Boolean {
-    var lastError = "无法连接电脑端"
-    repeat(10) { attempt ->
-      try {
-        val conn = java.net.URL("http://127.0.0.1:$port/m.html").openConnection() as java.net.HttpURLConnection
-        conn.connectTimeout = 3000
-        conn.readTimeout = 3000
-        conn.requestMethod = "GET"
-        val code = conn.responseCode
-        conn.disconnect()
-        if (code in 200..399) return true
-        lastError = "电脑端返回错误 $code"
-      } catch (t: Throwable) {
-        lastError = t.message ?: t.javaClass.simpleName
-      }
-      if (attempt < 9) Thread.sleep(500)
-    }
-    android.util.Log.w("TailcatSession", "probe failed: $lastError")
-    return false
   }
 
   private fun onWebLoadFailed(message: String) {
