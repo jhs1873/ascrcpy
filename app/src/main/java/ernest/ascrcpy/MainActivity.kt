@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
   private var connectJob: Job? = null
   private var pendingWebLoadJob: Job? = null
   private var webLoaded = false
+  private var webLoadRetries = 0
 
   private lateinit var root: FrameLayout
   private lateinit var setupView: View
@@ -175,9 +176,18 @@ class MainActivity : ComponentActivity() {
           request: android.webkit.WebResourceRequest?,
           error: android.webkit.WebResourceError?
         ) {
-          if (request?.isForMainFrame == true && (error?.errorCode ?: 0) < 0) {
-            onWebLoadFailed("连接地址已失效，请扫描管理端最新的二维码")
+          if (request?.isForMainFrame != true || error == null) return
+          val code = error.errorCode
+          if (code == -3) return // ERR_ABORTED: navigation was replaced
+          android.util.Log.w("TailcatSession", "web error code=$code desc=${error.description}")
+          if (connected && webLoadRetries < 3) {
+            webLoadRetries++
+            view?.postDelayed({
+              if (connected) view.loadUrl(request.url.toString())
+            }, 800)
+            return
           }
+          onWebLoadFailed("连接地址已失效，请扫描管理端最新的二维码")
         }
 
         override fun onReceivedHttpError(
@@ -355,6 +365,7 @@ class MainActivity : ComponentActivity() {
         localPort = port
         connected = true
         webLoaded = false
+        webLoadRetries = 0
         webView.loadUrl("http://127.0.0.1:$port/m.html")
         webView.visibility = View.VISIBLE
         loadingView.visibility = View.GONE
