@@ -17,7 +17,7 @@ android {
     namespace = "ernest.ascrcpy"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.jhs.ldremote"
+        applicationId = "com.ldremote.app"
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
