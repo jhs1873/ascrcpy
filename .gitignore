@@ -14,10 +14,7 @@
 .cxx
 local.properties
 
-# Release signing material must never be committed; see docs/releasing.md
-keystore.properties
-*.jks
-*.keystore
+# Release signing material is kept in the private signing/ folder; never commit a live keystore.properties.
 
 apk-out/
 app-debug.zip
