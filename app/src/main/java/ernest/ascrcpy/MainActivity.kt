@@ -170,6 +170,15 @@ class MainActivity : ComponentActivity() {
         }
       }
       webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(
+          view: WebView?,
+          request: android.webkit.WebResourceRequest?
+        ): Boolean {
+          val url = request?.url?.toString().orEmpty()
+          // 手机端自己发起的 http(s) 导航交给 WebView；但不要跳出本机隧道转发到任意外部地址。
+          return !url.startsWith("http://127.0.0.1:") && !url.startsWith("https://127.0.0.1:")
+        }
+
         override fun onReceivedError(
           view: WebView?,
           request: android.webkit.WebResourceRequest?,
