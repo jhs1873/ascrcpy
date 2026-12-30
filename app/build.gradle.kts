@@ -44,6 +44,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Sign debug artifacts with the release keystore when available so local/CI
+            // debug APKs can overwrite an installed release build.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
