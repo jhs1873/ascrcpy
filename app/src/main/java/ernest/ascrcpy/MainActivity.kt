@@ -2,6 +2,7 @@ package ernest.ascrcpy
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
 import android.text.InputType
@@ -9,6 +10,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -147,6 +149,21 @@ class MainActivity : ComponentActivity() {
         loadWithOverviewMode = true
         useWideViewPort = true
       }
+      // 页面根据远端画面方向请求横竖屏（远控页在模拟器横屏时调用 "landscape"，
+      // 卡片页返回时调用 "portrait"）。WebView 不支持 screen.orientation.lock，
+      // 所以由壳来设置 Activity 方向。
+      addJavascriptInterface(object {
+        @JavascriptInterface
+        fun setOrientation(mode: String) {
+          runOnUiThread {
+            requestedOrientation = when (mode) {
+              "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+              "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+              else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+          }
+        }
+      }, "LdRemoteApp")
       webChromeClient = object : WebChromeClient() {
         override fun onShowFileChooser(
           view: WebView?,
@@ -344,6 +361,7 @@ class MainActivity : ComponentActivity() {
 
   private fun showSetup() {
     connected = false
+    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     loadingView.visibility = View.GONE
     webView.visibility = View.GONE
     setupView.visibility = View.VISIBLE
